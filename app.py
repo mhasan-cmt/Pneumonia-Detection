@@ -3,12 +3,13 @@ import os
 from PIL import Image
 import numpy as np
 import tensorflow as tf
+from uuid import uuid4
 
 app = Flask(__name__)
 UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), "uploads")
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-# [Unverified] I do not have access to your model; I'm assuming a Keras .h5 binary classification model saved at 'model.h5'.
+# Keras model trained in pneumonia-detection.ipynb.
 MODEL_PATH = os.path.join(os.path.dirname(__file__), "model.h5")
 
 # Load model lazily to avoid errors if file missing at import time.
@@ -21,10 +22,7 @@ def load_model():
         _model = tf.keras.models.load_model(MODEL_PATH)
     return _model
 
-# [Unverified] Assumptions about the model's expected input:
-# - Input image size: 224x224
-# - Color channels: 3 (RGB)
-# - Pixel scaling: rescaled to [0,1]
+# Model input, matching the training setup: 224x224 RGB, pixels rescaled to [0,1].
 IMG_SIZE = (224, 224)
 
 def preprocess_image(image_path):
@@ -40,12 +38,10 @@ def preprocess_image(image_path):
     arr = np.expand_dims(arr, axis=0)  # batch dim
     return arr
 
-# [Unverified] Prediction decoding:
-# This scaffold assumes the model outputs a single sigmoid probability for 'pneumonia'
-# where values close to 1 mean pneumonia and close to 0 mean normal.
+# The model outputs softmax [P(Normal), P(Pneumonia)].
 def decode_prediction(pred):
-    # pred is a numpy array like [[0.87]] or [[0.12]]
-    prob = float(pred.ravel()[0])
+    # pred is a numpy array like [[0.13, 0.87]]
+    prob = float(pred.ravel()[1])
     label = "Pneumonia" if prob >= 0.5 else "Normal"
     return {"label": label, "probability": prob}
 
@@ -61,7 +57,7 @@ def predict():
     file = request.files["file"]
     if file.filename == "":
         return jsonify({"error": "No selected file"}), 400
-    filename = os.path.join(UPLOAD_FOLDER, file.filename)
+    filename = os.path.join(UPLOAD_FOLDER, uuid4().hex)
     file.save(filename)
     try:
         model = load_model()
@@ -77,4 +73,4 @@ def predict():
 
 if __name__ == "__main__":
     # for local debug only
-    app.run(host="0.0.0.0", port=8080, debug=True)
+    app.run(host="127.0.0.1", port=8080)
